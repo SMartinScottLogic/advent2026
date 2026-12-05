@@ -21,9 +21,9 @@ impl Solution {
 enum Token {
     Backspace,
     Octal,
-    Divide(String),
-    Multiply(String),
-    Number(char),
+    Divide(ResultType),
+    Multiply(ResultType),
+    Number(ResultType),
     Transform(String, String),
 }
 impl From<&str> for Token {
@@ -32,10 +32,10 @@ impl From<&str> for Token {
         match value {
             "bksp" => Token::Backspace,
             "oct" => Token::Octal,
-            s if s.starts_with('/') => Token::Divide(s[1..].to_string()),
-            s if s.starts_with('*') => Token::Multiply(s[1..].to_string()),
+            s if s.starts_with('/') => Token::Divide(s[1..].parse::<ResultType>().unwrap()),
+            s if s.starts_with('*') => Token::Multiply(s[1..].parse::<ResultType>().unwrap()),
             s if s.len() == 1 && s.chars().nth(0).unwrap().is_ascii_digit() => {
-                Token::Number(s.chars().nth(0).unwrap())
+                Token::Number(s.chars().nth(0).unwrap().to_digit(10).unwrap() as ResultType)
             }
             s => {
                 let (l, r) = s.split_once("->").unwrap();
@@ -46,39 +46,20 @@ impl From<&str> for Token {
 }
 
 impl Token {
-    fn apply(&self, input: &str) -> String {
-        let mut input = input.to_string();
+    fn apply(&self, input: ResultType) -> ResultType {
         match self {
-            Token::Backspace => {
-                input.pop();
-                if input.is_empty() {
-                    "0".into()
-                } else {
-                    input
-                }
-            }
-            Token::Octal => format!("{:o}", input.parse::<u64>().unwrap_or(0)).to_string(),
+            Token::Backspace => input / 10,
+            Token::Octal => format!("{:o}", input).parse::<u64>().unwrap(),
             Token::Divide(s) => input
-                .parse::<u64>()
-                .unwrap_or(0)
-                .checked_div(s.parse::<u64>().unwrap_or(1))
-                .unwrap_or(0)
-                .to_string(),
+                .checked_div(*s)
+                .unwrap(),
             Token::Multiply(s) => input
-                .parse::<u64>()
-                .unwrap_or(0)
-                .checked_mul(s.parse::<u64>().unwrap_or(1))
-                .unwrap_or(0)
-                .to_string(),
+                .checked_mul(*s)
+                .unwrap(),
             Token::Number(c) => {
-                if input == "0" {
-                    input = c.to_string()
-                } else {
-                    input.push(*c)
-                }
-                input
+                input * 10 + c
             }
-            Token::Transform(l, r) => input.replace(l, r),
+            Token::Transform(l, r) => format!("{}", input).replace(l, r).parse::<ResultType>().unwrap(),
         }
     }
 }
@@ -105,44 +86,44 @@ impl utils::Solution for Solution {
 
     fn answer_part1(&self, _is_full: bool) -> Self::Result {
         // Three presses
-        let mut queue = vec![(0, "0".to_string())];
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut queue = vec![(0, 0)];
+        let mut seen = HashSet::new();
 
         while let Some((depth, input)) = queue.pop() {
             if depth > 3 {
                 continue;
             }
-            seen.insert(input.clone());
+            seen.insert(input);
             for token in &self.tokens {
-                let output = token.apply(&input);
+                let output = token.apply(input);
                 debug!(input, output, token = ?token);
                 queue.push((depth + 1, output));
             }
         }
 
-        let r = seen.iter().map(|s| s.parse::<ResultType>().unwrap()).sum();
+        let r = seen.iter().sum();
         Ok(r)
     }
 
     fn answer_part2(&self, _is_full: bool) -> Self::Result {
-        let mut queue = vec!["0".to_string()];
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut queue = vec![0];
+        let mut seen = HashSet::new();
 
         while let Some(input) = queue.pop() {
             if seen.contains(&input) {
                 continue;
             }
-            seen.insert(input.clone());
+            seen.insert(input);
             for token in &self.tokens {
-                let output = token.apply(&input);
-                if output.len() > 4 {
+                let output = token.apply(input);
+                if output > 9999 {
                     continue;
                 }
                 debug!(input, output, token = ?token);
                 queue.push(output);
             }
         }
-        let r = seen.iter().map(|s| s.parse::<ResultType>().unwrap()).sum();
+        let r = seen.iter().sum();
         Ok(r)
     }
 }
