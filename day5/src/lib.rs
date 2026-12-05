@@ -50,16 +50,13 @@ impl Token {
         match self {
             Token::Backspace => input / 10,
             Token::Octal => format!("{:o}", input).parse::<u64>().unwrap(),
-            Token::Divide(s) => input
-                .checked_div(*s)
+            Token::Divide(s) => input.checked_div(*s).unwrap(),
+            Token::Multiply(s) => input.checked_mul(*s).unwrap(),
+            Token::Number(c) => input * 10 + c,
+            Token::Transform(l, r) => format!("{}", input)
+                .replace(l, r)
+                .parse::<ResultType>()
                 .unwrap(),
-            Token::Multiply(s) => input
-                .checked_mul(*s)
-                .unwrap(),
-            Token::Number(c) => {
-                input * 10 + c
-            }
-            Token::Transform(l, r) => format!("{}", input).replace(l, r).parse::<ResultType>().unwrap(),
         }
     }
 }
@@ -139,9 +136,9 @@ mod test {
     #[test]
     #[traced_test]
     fn read() {
-        let input = "replace for problem";
+        let input = "[9] [bksp] [oct] [*2] [/3]";
         let r = BufReader::new(input.as_bytes());
         let s = crate::Solution::try_from(r).unwrap();
-        assert_eq!(0 as ResultType, s.answer_part1(false).unwrap());
+        assert_eq!(1938 as ResultType, s.answer_part1(false).unwrap());
     }
 }
