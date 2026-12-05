@@ -1,17 +1,27 @@
 use itertools::Itertools;
-use std::io::{BufRead, BufReader};
+use std::{
+    fmt::Debug,
+    io::{BufRead, BufReader},
+};
 #[allow(unused_imports)]
 use tracing::{debug, event_enabled, info, Level};
 
 pub type ResultType = u64;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Solution {
     barcodes: Vec<String>,
 }
 impl Solution {
     fn add_barcode(&mut self, barcode: String) {
         self.barcodes.push(barcode);
+    }
+}
+impl Debug for Solution {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Solution")
+            .field("barcodes", &self.barcodes.len())
+            .finish()
     }
 }
 
@@ -35,7 +45,7 @@ impl utils::Solution for Solution {
         let mut total = 0;
         for (id, barcode) in self.barcodes.iter().enumerate() {
             let shortest = find_shortest_p2(barcode);
-            info!(id, barcode, shortest);
+            debug!(id, barcode = barcode.len(), shortest);
             total += shortest as ResultType;
         }
         // Implement for problem
@@ -48,7 +58,7 @@ impl utils::Solution for Solution {
         let barcode = self.barcodes.iter().join("");
 
         let shortest = find_shortest_p2(&barcode);
-        info!(id = 0, barcode, shortest);
+        debug!(id = 0, barcode = barcode.len(), shortest);
         total += shortest as ResultType;
 
         Ok(total)
