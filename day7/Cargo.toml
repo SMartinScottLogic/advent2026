@@ -12,6 +12,7 @@ lazy_static = {workspace = true}
 pathfinding = {workspace = true}
 itertools = {workspace = true}
 memoize = {workspace = true}
+z3 = { workspace = true }
 
 [dependencies.utils]
 path = "../utils"
