@@ -1,3 +1,4 @@
+use itertools::Itertools;
 use std::io::{BufRead, BufReader};
 #[allow(unused_imports)]
 use tracing::{debug, event_enabled, info, Level};
@@ -8,7 +9,7 @@ pub type ResultType = String;
 pub struct Solution {
     seed: String,
     start: usize,
-    length: usize
+    length: usize,
 }
 impl Solution {
     fn set_seed(&mut self, seed: &str) {
@@ -37,7 +38,7 @@ impl<T: std::io::Read> TryFrom<BufReader<T>> for Solution {
                 0 => solution.set_seed(p),
                 1 => solution.set_start(p),
                 2 => solution.set_length(p),
-                _ => panic!()
+                _ => panic!(),
             }
         }
         Ok(solution)
@@ -48,50 +49,40 @@ impl utils::Solution for Solution {
     fn analyse(&mut self, _is_full: bool) {}
 
     fn answer_part1(&self, _is_full: bool) -> Self::Result {
-        let password = calculate_password(&self.seed, self.start as u64, self.length as u64);
+        let password = calculate_password(&self.seed, self.start, self.length);
         // Implement for problem
         Ok(password)
     }
 
     fn answer_part2(&self, _is_full: bool) -> Self::Result {
-        let password = calculate_password(&self.seed, 100000000000000_u64 + self.start as u64, self.length as u64);
+        let password = calculate_password(&self.seed, 100000000000000 + self.start, self.length);
         // Implement for problem
         Ok(password)
     }
 }
 
-fn calculate_password(seed: &str, start: u64, length: u64) -> String {
-        let mut blob = String::new();
-        blob.push_str(seed);
-        let mut pos = 1;
-        loop {
-            let chars = blob.chars().skip(pos - 1).take(pos).collect::<String>();
-            let chars = chars.chars().rev().collect::<String>();
-            blob.push_str(&chars);
-            debug!(pos, blob);
-            if blob.len() > (start + length) as usize {
-                break;
-            }
-            pos += 1;
-        }
+fn letter(seed: &[char], i: usize) -> char {
+    let mut idx = i;
+    if idx < seed.len() {
+        return seed[idx];
+    }
 
-        blob.chars().skip((start - 1) as usize).take(length as usize).collect()
+    idx -= seed.len();
+
+    // triangular root
+    let root = ((8 * idx + 1).isqrt() - 1) / 2;
+
+    // triangular number
+    let start = root * (root + 1) / 2;
+
+    letter(seed, 2 * root - (idx - start))
 }
 
-#[cfg(test)]
-mod test {
-    use super::*;
-    use std::io::BufReader;
+fn calculate_password(seed: &str, start: usize, length: usize) -> String {
+    let mut result = String::new();
 
-    use tracing_test::traced_test;
-    use utils::Solution;
-
-    #[test]
-    #[traced_test]
-    fn read() {
-        let input = "replace for problem";
-        let r = BufReader::new(input.as_bytes());
-        let s = crate::Solution::try_from(r).unwrap();
-        assert_eq!(0 as ResultType, s.answer_part1(false).unwrap());
+    for i in start..start + length {
+        result.push(letter(&seed.chars().collect_vec(), i - 1));
     }
+    result
 }
