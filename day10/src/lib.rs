@@ -1,4 +1,4 @@
-use pathfinding::directed::dijkstra::dijkstra;
+use pathfinding::directed::astar::astar;
 use std::{
     collections::HashSet,
     io::{BufRead, BufReader},
@@ -67,19 +67,98 @@ impl utils::Solution for Solution {
             }
             total_cost *= regioncost;
         }
-        info!(total_cost);
-
         Ok(total_cost as ResultType)
     }
 
     fn answer_part2(&self, _is_full: bool) -> Self::Result {
-        // Implement for problem
-        Ok(0)
+        let mut total_cost = 1;
+
+        for region in &self.regions {
+            let subregions = find_subregions(region);
+            total_cost += min_distance_broadcast(subregions);
+        }
+        Ok(total_cost as ResultType)
     }
 }
 
+fn min_distance_broadcast(regions: Vec<Matrix<char>>) -> ResultType {
+    // 1. Find all robots
+    let robots = regions
+        .iter()
+        .map(|region| {
+            let mut robots_in_region = region
+                .sparse_iter()
+                .filter(|(_, c)| **c == '@')
+                .map(|(p, _)| p)
+                .cloned()
+                .collect::<Vec<_>>();
+            assert!(robots_in_region.len() == 1);
+            robots_in_region.pop().unwrap()
+        })
+        .collect::<Vec<_>>();
+    let shelters = regions
+        .iter()
+        .map(|region| {
+            let mut shelters_in_region = region
+                .sparse_iter()
+                .filter(|(_, c)| **c == 'S')
+                .map(|(p, _)| p)
+                .cloned()
+                .collect::<Vec<_>>();
+            assert!(shelters_in_region.len() == 1);
+            shelters_in_region.pop().unwrap()
+        })
+        .collect::<Vec<_>>();
+    debug!(?robots, ?shelters);
+    let successors = |r: &Vec<(isize, isize)>| -> Vec<(Vec<(isize, isize)>, usize)> {
+        let mut next = Vec::new();
+        for (id, (sx, sy)) in r.iter().enumerate() {
+            for (dx, dy) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+                match regions.get(id).unwrap().get(sx + dx, sy + dy).unwrap() {
+                    '#' => {}
+                    'S' | '.' | '@' => {
+                        let all_robots_next = r
+                            .iter()
+                            .enumerate()
+                            .map(|(i, (ox, oy))| {
+                                match regions.get(i).unwrap().get(ox + dx, oy + dy).unwrap() {
+                                    '#' => (*ox, *oy),
+                                    _ => (ox + dx, oy + dy),
+                                }
+                            })
+                            .collect();
+                        next.push((all_robots_next, 1));
+                    }
+                    _ => panic!(),
+                }
+            }
+        }
+        next
+    };
+
+    let success = |r: &Vec<(isize, isize)>| {
+        for (id, (rx, ry)) in r.iter().enumerate() {
+            if *regions.get(id).unwrap().get(*rx, *ry).unwrap() != 'S' {
+                return false;
+            }
+        }
+        true
+    };
+    let heuristic = |r: &Vec<(isize, isize)>| {
+        let mut costs = Vec::new();
+        for (id, (rx, ry)) in r.iter().enumerate() {
+            let (sx, sy) = shelters.get(id).unwrap();
+            costs.push(((rx - sx).abs() + (ry - sy).abs()) as usize);
+        }
+        *costs.iter().max().unwrap()
+    };
+    debug!("start astar");
+    let (_moves, cost) = astar(&robots, |r| successors(r), heuristic, success).unwrap();
+    debug!(cost);
+    cost as ResultType
+}
+
 fn min_distance_region(region: &Matrix<char>) -> ResultType {
-    region.display();
     // 1. Find all robots
     let robots = region
         .sparse_iter()
@@ -142,15 +221,9 @@ fn min_distance_region(region: &Matrix<char>) -> ResultType {
         }
         total_cost
     };
-    info!("start astar");
-    let (_moves, cost) =
-        pathfinding::directed::astar::astar(&robots, |r| successors(r), heuristic, success)
-            .unwrap();
-    info!(cost);
-    info!("start dijkstra");
-
-    let (_moves, cost) = dijkstra(&robots, |r| successors(r), success).unwrap();
-    info!(cost);
+    debug!("start astar");
+    let (_moves, cost) = astar(&robots, |r| successors(r), heuristic, success).unwrap();
+    debug!(cost);
     cost as ResultType
 }
 
@@ -173,7 +246,7 @@ fn find_subregions(region: &Matrix<char>) -> Vec<Matrix<char>> {
         } else {
             (maxx, maxy)
         };
-        info!(sx, sy, ex, ey);
+        debug!(sx, sy, ex, ey);
         for y in sy..=ey {
             for x in sx..=ex {
                 let c = region.get(x, y).unwrap();
