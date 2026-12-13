@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::HashSet,
     io::{BufRead, BufReader},
 };
 #[allow(unused_imports)]
@@ -43,8 +43,183 @@ impl utils::Solution for Solution {
     }
 
     fn answer_part2(&self, _is_full: bool) -> Self::Result {
-        let total_cost = 0;
+        let mut resolved = resolve_certainty(&self.positions);
+        let total = resolved.sparse_iter().filter(|&(_, &c)| c != '#').count();
+        walk(&mut resolved, 0, 0, total);
+        //resolved.display();
+        let total_cost = calculate_cost(&resolved);
         Ok(total_cost)
+    }
+}
+
+fn walk(grid: &mut Matrix<char>, cx: isize, cy: isize, total: usize) -> bool {
+    let width = grid.max_x() + 1;
+    let height = grid.max_y() + 1;
+    let mut x = cx;
+    let mut y = cy;
+    loop {
+        if y == height {
+            let start = grid.sparse_iter().find(|(_, &c)| c != '#').unwrap().0;
+            debug!(?start, "end");
+            //grid.display();
+            return loop_length(grid, start.0, start.1, total) == Some(total);
+        }
+        if *grid.get(x, y).unwrap_or(&'#') == '.' {
+            break;
+        }
+        x += 1;
+        if x == width {
+            x = 0;
+            y += 1;
+        }
+    }
+
+    let (nx, ny) = if x + 1 == width {
+        (0, y + 1)
+    } else {
+        (x + 1, y)
+    };
+    for s in ['-', '|', 'F', '7', 'L', 'J'] {
+        if !fits(grid, x, y, s) {
+            continue;
+        }
+        debug!("Candidate '{}' @ ({},{})", s, x, y);
+        grid.set(x, y, s);
+
+        let closed_too_early = match loop_length(grid, x, y, total) {
+            Some(length) => length < total,
+            None => false,
+        };
+        if !closed_too_early && walk(grid, nx, ny, total) {
+            debug!(x, y, "good");
+            return true;
+        }
+    }
+    debug!(x, y, "unroll");
+    grid.set(x, y, '.');
+    false
+}
+
+fn fits(grid: &Matrix<char>, x: isize, y: isize, s: char) -> bool {
+    // Must be consistent with ALL neighbours
+    // Up
+    let (nx, ny) = (x, y - 1);
+    let n = *grid.get(nx, ny).unwrap_or(&'#');
+    if s == '|' || s == 'L' || s == 'J' {
+        if n == '#' {
+            return false;
+        }
+        if n == '-' || n == 'L' || n == 'J' {
+            return false;
+        }
+    } else {
+        if n == '|' || n == 'F' || n == '7' {
+            return false;
+        }
+    }
+    // Down
+    let (nx, ny) = (x, y + 1);
+    let n = *grid.get(nx, ny).unwrap_or(&'#');
+    if s == '|' || s == 'F' || s == '7' {
+        if n == '#' {
+            return false;
+        }
+        if n == '-' || n == 'F' || n == '7' {
+            return false;
+        }
+    } else {
+        if n == '|' || n == 'L' || n == 'J' {
+            return false;
+        }
+    }
+    // Left
+    let (nx, ny) = (x - 1, y);
+    let n = *grid.get(nx, ny).unwrap_or(&'#');
+    if s == '-' || s == '7' || s == 'J' {
+        if n == '#' {
+            return false;
+        }
+        if n == '|' || n == '7' || n == 'J' {
+            return false;
+        }
+    } else {
+        if n == '-' || n == 'F' || n == 'L' {
+            return false;
+        }
+    }
+    // Right
+    let (nx, ny) = (x + 1, y);
+    let n = *grid.get(nx, ny).unwrap_or(&'#');
+    if s == '-' || s == 'F' || s == 'L' {
+        if n == '#' {
+            return false;
+        }
+        if n == '|' || n == 'F' || n == 'L' {
+            return false;
+        }
+    } else {
+        if n == '-' || n == '7' || n == 'J' {
+            return false;
+        }
+    }
+    // Consistent
+    true
+}
+
+fn loop_length(grid: &Matrix<char>, x: isize, y: isize, total: usize) -> Option<usize> {
+    let mut px = x;
+    let mut py = y;
+
+    let mut seen = HashSet::new();
+
+    let (mut cx, mut cy) = match *grid.get(px, py)? {
+        '.' => return None,
+        '#' => return None,
+        '-' => (px + 1, py),
+        '|' => (px, py + 1),
+        'F' => (px + 1, py),
+        '7' => (px, py + 1),
+        'L' => (px + 1, py),
+        'J' => (px - 1, py),
+        _ => panic!(),
+    };
+
+    seen.insert((px, py));
+    seen.insert((cx, cy));
+
+    let mut length = 1;
+
+    loop {
+        let c = *grid.get(cx, cy)?;
+        let (nx, ny) = match c {
+            '.' | '#' => vec![],
+            '-' => vec![(cx + 1, cy), (cx - 1, cy)],
+            '|' => vec![(cx, cy + 1), (cx, cy - 1)],
+            'F' => vec![(cx + 1, cy), (cx, cy + 1)],
+            '7' => vec![(cx, cy + 1), (cx - 1, cy)],
+            'L' => vec![(cx + 1, cy), (cx, cy - 1)],
+            'J' => vec![(cx - 1, cy), (cx, cy - 1)],
+            _ => panic!(),
+        }
+        .into_iter()
+        .find(|(tx, ty)| *tx != px || *ty != py)?;
+        debug!("({},{})->({},{}) | {}", cx, cy, nx, ny, c);
+        px = cx;
+        py = cy;
+        cx = nx;
+        cy = ny;
+        seen.insert((cx, cy));
+        length += 1;
+        if cx == x && cy == y {
+            debug!(length, ?seen, "loop");
+            //grid.display();
+            return Some(length);
+        }
+        if length > total {
+            debug!(length, seen = seen.len(), "excessive loop");
+            //grid.display();
+            return None;
+        }
     }
 }
 
@@ -148,7 +323,7 @@ fn resolve_certainty(grid: &Matrix<char>) -> Matrix<char> {
                 (Some(true), Some(true), Some(true), Some(false)) => None, // 3 possible, 3 certain
                 (Some(true), Some(true), Some(true), Some(true)) => None,  // 4 possible, 4 certain
             } {
-                info!(
+                debug!(
                     ?tx,
                     ?ty,
                     ?connect_up,
@@ -165,7 +340,7 @@ fn resolve_certainty(grid: &Matrix<char>) -> Matrix<char> {
             break resolved;
         }
         resolved = next_resolved;
-        info!("Next loop");
+        debug!("Next loop");
     }
 }
 
@@ -222,7 +397,7 @@ fn permitted(
 }
 
 fn calculate_cost(grid: &Matrix<char>) -> ResultType {
-    grid.display();
+    //grid.display();
 
     let mut total_cost = 0 as ResultType;
     for ((x, y), c) in grid.sparse_iter() {
